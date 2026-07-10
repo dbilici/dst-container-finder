@@ -12,7 +12,7 @@ local table = _G.table
 local string = _G.string
 local print = _G.print
 local MOD_RPC_NAMESPACE = "Finder"
-local SEARCH_RADIUS = 20
+local DEFAULT_SEARCH_RADIUS = 20
 local MAX_RESULTS = 80
 
 -- Debug modes:
@@ -40,6 +40,26 @@ end
 -- GLOBAL.GetModConfigData needs an explicit mod name and can crash dedicated
 -- servers during startup when called with only the option name.
 local DEBUG_MODE = normalize_debug_mode(GetModConfigData("debug_mode"))
+
+local function get_config_enabled(name, default_enabled)
+    local value = GetModConfigData(name)
+
+    if value == nil then
+        return default_enabled == true
+    end
+
+    return value == true or value == "true" or value == "on" or value == "enabled"
+end
+
+local function get_config_number(name, default_value)
+    local value = tonumber(GetModConfigData(name))
+    return value ~= nil and value or default_value
+end
+
+local SEARCH_RADIUS = get_config_number("search_radius", DEFAULT_SEARCH_RADIUS)
+local INCLUDE_STORAGE_CONTAINERS = get_config_enabled("include_storage_containers", true)
+local INCLUDE_COOKING_STATIONS = get_config_enabled("include_cooking_stations", false)
+local INCLUDE_DRYING_RACKS = get_config_enabled("include_drying_racks", false)
 
 local function get_runtime_side()
     if _G.TheNet == nil then
@@ -101,7 +121,14 @@ if not is_dst then
     return
 end
 
-debug_log("Loaded version=1.6.0 debug_mode=", DEBUG_MODE)
+debug_log(
+    "Loaded version=1.6.1",
+    "debug_mode=", DEBUG_MODE,
+    "radius=", SEARCH_RADIUS,
+    "storage=", INCLUDE_STORAGE_CONTAINERS,
+    "cooking=", INCLUDE_COOKING_STATIONS,
+    "drying=", INCLUDE_DRYING_RACKS
+)
 
 -- --------------------------------------------------------------------------
 -- Client-side highlight helpers
@@ -243,13 +270,83 @@ end
 -- match; %.2f rounding on the server side is well within this margin.
 local RECEIVE_LOOKUP_RADIUS = 0.5
 
+local COOKING_STATION_PREFABS = {
+    cookpot = true,
+    portablecookpot = true,
+    archive_cookpot = true,
+}
+
+local DRYING_RACK_PREFABS = {
+    meatrack = true,
+}
+
+local function has_tag(ent, tag)
+    return ent ~= nil and ent.HasTag ~= nil and ent:HasTag(tag)
+end
+
+local function has_component(ent, component_name)
+    return ent ~= nil
+        and ent.components ~= nil
+        and ent.components[component_name] ~= nil
+end
+
+local function is_cooking_station(ent)
+    return ent ~= nil
+        and (
+            has_component(ent, "stewer")
+            or COOKING_STATION_PREFABS[ent.prefab or ""] == true
+            or has_tag(ent, "stewer")
+        )
+end
+
+local function is_drying_rack(ent)
+    return ent ~= nil
+        and (
+            has_component(ent, "dryer")
+            or DRYING_RACK_PREFABS[ent.prefab or ""] == true
+            or has_tag(ent, "dryer")
+        )
+end
+
+local function is_storage_container(ent)
+    return ent ~= nil
+        and ent.components ~= nil
+        and ent.components.container ~= nil
+        and not is_cooking_station(ent)
+        and not is_drying_rack(ent)
+end
+
+local function is_client_storage_container(ent)
+    return ent ~= nil
+        and ent.replica ~= nil
+        and ent.replica.container ~= nil
+        and not is_cooking_station(ent)
+        and not is_drying_rack(ent)
+end
+
+local function is_client_highlight_target(ent)
+    if INCLUDE_STORAGE_CONTAINERS and is_client_storage_container(ent) then
+        return true
+    end
+
+    if INCLUDE_COOKING_STATIONS and is_cooking_station(ent) then
+        return true
+    end
+
+    if INCLUDE_DRYING_RACKS and is_drying_rack(ent) then
+        return true
+    end
+
+    return false
+end
+
 local function highlight_container_at(x, z)
     local found = _G.TheSim:FindEntities(x, 0, z, RECEIVE_LOOKUP_RADIUS, nil, { "player", "FX", "INLIMBO", "NOCLICK" }) or {}
 
     for _, ent in ipairs(found) do
-        -- On the client the container's contents are hidden, but the container
-        -- entity itself exists as a replica; that is all we need to highlight it.
-        if ent ~= nil and ent.replica ~= nil and ent.replica.container ~= nil then
+        -- The server already decided this position matches. The client only
+        -- needs to pick the visible entity category enabled by configuration.
+        if is_client_highlight_target(ent) then
             highlight_ent(ent)
         end
     end
@@ -270,7 +367,23 @@ end)
 -- --------------------------------------------------------------------------
 -- Server-side container scan
 -- --------------------------------------------------------------------------
-local function container_has_prefab(ent, prefab)
+local function item_matches_prefab(item, prefab)
+    if item == nil or prefab == nil or prefab == "" then
+        return false
+    end
+
+    if type(item) == "string" then
+        return item == prefab
+    end
+
+    if type(item) ~= "table" then
+        return false
+    end
+
+    return item.prefab == prefab
+end
+
+local function container_component_has_prefab(ent, prefab)
     if ent == nil or prefab == nil or prefab == "" then
         return false
     end
@@ -280,6 +393,67 @@ local function container_has_prefab(ent, prefab)
     end
 
     return ent.components.container:Has(prefab, 1)
+end
+
+local function stewer_has_prefab(ent, prefab)
+    local stewer = ent ~= nil and ent.components ~= nil and ent.components.stewer or nil
+    if stewer == nil or prefab == nil or prefab == "" then
+        return false
+    end
+
+    if item_matches_prefab(stewer.product, prefab) then
+        return true
+    end
+
+    if stewer.ingredients ~= nil then
+        for key, item in pairs(stewer.ingredients) do
+            if item_matches_prefab(key, prefab) or item_matches_prefab(item, prefab) then
+                return true
+            end
+        end
+    end
+
+    if stewer.ingredient_prefabs ~= nil then
+        for key, ingredient_prefab in pairs(stewer.ingredient_prefabs) do
+            if key == prefab or ingredient_prefab == prefab then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function dryer_has_prefab(ent, prefab)
+    local dryer = ent ~= nil and ent.components ~= nil and ent.components.dryer or nil
+    if dryer == nil or prefab == nil or prefab == "" then
+        return false
+    end
+
+    return item_matches_prefab(dryer.ingredient, prefab)
+        or item_matches_prefab(dryer.product, prefab)
+        or item_matches_prefab(dryer.item, prefab)
+        or item_matches_prefab(dryer.drieditem, prefab)
+end
+
+local function entity_has_prefab(ent, prefab)
+    if ent == nil or prefab == nil or prefab == "" then
+        return false
+    end
+
+    if is_cooking_station(ent) then
+        return INCLUDE_COOKING_STATIONS
+            and (container_component_has_prefab(ent, prefab) or stewer_has_prefab(ent, prefab))
+    end
+
+    if is_drying_rack(ent) then
+        return INCLUDE_DRYING_RACKS
+            and (container_component_has_prefab(ent, prefab) or dryer_has_prefab(ent, prefab))
+    end
+
+    return INCLUDE_STORAGE_CONTAINERS
+        and is_storage_container(ent)
+        and container_component_has_prefab(ent, prefab)
 end
 
 local function is_valid_entity(ent)
@@ -351,7 +525,7 @@ local function scan_nearby_containers(player, prefab)
     local matches = {}
 
     for _, ent in ipairs(entities) do
-        if is_valid_entity(ent) and ent.Transform ~= nil and container_has_prefab(ent, prefab) then
+        if is_valid_entity(ent) and ent.Transform ~= nil and entity_has_prefab(ent, prefab) then
             -- Send world coordinates, not GUIDs: GUIDs are per-process and do
             -- not match on remote clients. Positions are consistent everywhere.
             local ex, ey, ez = ent.Transform:GetWorldPosition()

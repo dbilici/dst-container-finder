@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1 - Search target options
+
+- Added configurable search range.
+- Added options for storage containers, cooking stations, and drying racks.
+- Default behavior now focuses on regular storage containers.
+- Kept cooking stations and drying racks available as opt-in target categories.
+
 ## 1.6.0 - Repository standardization
 
 - Renamed the Steam-visible mod title to `Container Finder`.

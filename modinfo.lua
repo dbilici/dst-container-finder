@@ -1,7 +1,7 @@
 name = 'Container Finder'
-description = 'Highlights nearby containers that contain the selected item. Server-side scan, client-side highlight. Includes optional debug modes: Log or Chat + Log.'
+description = 'Highlights nearby storage containers that contain the selected item. Server-side scan, client-side highlight. Includes configurable range and optional cooking/drying target support.'
 author = 'k0za1ak'
-version = '1.6.0'
+version = '1.6.1'
 forumthread = ''
 api_version = 10
 -- api_version_dst = 10 -- not needed when api_version = 10
@@ -24,6 +24,52 @@ icon = 'modicon.tex'
 
 configuration_options =
 {
+    {
+        name = 'search_radius',
+        label = 'Search Range',
+        hover = 'How far Container Finder scans around the player.',
+        options =
+        {
+            { description = 'Short', data = 10, hover = 'Scan 10 tiles around the player.' },
+            { description = 'Normal', data = 20, hover = 'Scan 20 tiles around the player.' },
+            { description = 'Wide', data = 30, hover = 'Scan 30 tiles around the player.' },
+            { description = 'Very Wide', data = 40, hover = 'Scan 40 tiles around the player.' },
+        },
+        default = 20,
+    },
+    {
+        name = 'include_storage_containers',
+        label = 'Storage Containers',
+        hover = 'Highlight regular storage containers such as chests, ice boxes, and salt boxes.',
+        options =
+        {
+            { description = 'Enabled', data = 'enabled' },
+            { description = 'Disabled', data = 'disabled' },
+        },
+        default = 'enabled',
+    },
+    {
+        name = 'include_cooking_stations',
+        label = 'Cooking Stations',
+        hover = 'Also highlight cooking stations such as crock pots when they contain the selected ingredient.',
+        options =
+        {
+            { description = 'Disabled', data = 'disabled' },
+            { description = 'Enabled', data = 'enabled' },
+        },
+        default = 'disabled',
+    },
+    {
+        name = 'include_drying_racks',
+        label = 'Drying Racks',
+        hover = 'Also highlight drying racks when they contain the selected item.',
+        options =
+        {
+            { description = 'Disabled', data = 'disabled' },
+            { description = 'Enabled', data = 'enabled' },
+        },
+        default = 'disabled',
+    },
     {
         name = 'debug_mode',
         label = 'Debug Mode',
