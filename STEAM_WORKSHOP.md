@@ -2,7 +2,7 @@
 
 ## Title
 
-Chest Finder
+Container Finder
 
 ## Description
 
@@ -21,5 +21,4 @@ Workshop ID: TBD
 Workshop URL: TBD
 
 Source code:
-https://github.com/dbilici/dst-chest-finder
-
+https://github.com/dbilici/dst-container-finder

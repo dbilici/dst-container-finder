@@ -1,4 +1,4 @@
-name = 'Chest Finder'
+name = 'Container Finder'
 description = 'Highlights nearby containers that contain the selected item. Server-side scan, client-side highlight. Includes optional debug modes: Log or Chat + Log.'
 author = 'k0za1ak'
 version = '1.6.0'

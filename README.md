@@ -1,4 +1,4 @@
-# Chest Finder
+# Container Finder
 
 Friends-only Don't Starve Together mod that highlights nearby containers containing the selected item.
 
@@ -7,12 +7,12 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 - Steam Workshop visibility: Friends Only
 - Workshop ID: TBD
 - Workshop URL: TBD
-- Steam title: `Chest Finder`
+- Steam title: `Container Finder`
 - Local source package: `Chest_Finder`
-- Mod name: `Chest Finder`
+- Mod name: `Container Finder`
 - Author: `k0za1ak`
-- Source repository: https://github.com/dbilici/dst-chest-finder
-- Repository folder: `dst-chest-finder`
+- Source repository: https://github.com/dbilici/dst-container-finder
+- Repository folder: `dst-container-finder`
 - Version: `1.6.0`
 
 ## Features
@@ -45,4 +45,3 @@ Common macOS location:
 - Keep Workshop metadata in this README.
 - Keep the Steam Workshop page text in `STEAM_WORKSHOP.md`.
 - Tag GitHub releases when publishing Workshop updates.
-

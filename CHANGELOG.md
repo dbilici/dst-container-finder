@@ -2,6 +2,7 @@
 
 ## 1.6.0 - Repository standardization
 
+- Renamed the Steam-visible mod title to `Container Finder`.
 - Updated Steam-visible author metadata to `k0za1ak`.
 - Cleaned local duplicate files from the repository package.
 - Added repository documentation and Workshop page copy.
