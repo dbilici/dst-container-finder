@@ -1,0 +1,482 @@
+local _G = GLOBAL
+
+-- DST runs mods in a sandbox where some standard Lua globals may not be
+-- available directly. Always take them from GLOBAL to avoid nil global errors
+-- such as: attempt to call global 'tonumber' (a nil value).
+local type = _G.type
+local tostring = _G.tostring
+local tonumber = _G.tonumber
+local ipairs = _G.ipairs
+local pairs = _G.pairs
+local table = _G.table
+local string = _G.string
+local print = _G.print
+local MOD_RPC_NAMESPACE = "Finder"
+local SEARCH_RADIUS = 20
+local MAX_RESULTS = 80
+
+-- Debug modes:
+--   off      : no extra output
+--   log      : print [Finder] lines to client/server logs
+--   announce : print to logs and also announce/say debug lines in game chat while testing
+-- Backwards compatibility: old boolean true / "on" values are treated as "log".
+local DEBUG_MODE_OFF = "off"
+local DEBUG_MODE_LOG = "log"
+local DEBUG_MODE_ANNOUNCE = "announce"
+
+local function normalize_debug_mode(value)
+    if value == true or value == "true" or value == "on" or value == DEBUG_MODE_LOG then
+        return DEBUG_MODE_LOG
+    end
+
+    if value == DEBUG_MODE_ANNOUNCE or value == "chat" or value == "chat_log" or value == "chat+log" then
+        return DEBUG_MODE_ANNOUNCE
+    end
+
+    return DEBUG_MODE_OFF
+end
+
+-- Read config through the modmain sandbox helper, not GLOBAL.GetModConfigData.
+-- GLOBAL.GetModConfigData needs an explicit mod name and can crash dedicated
+-- servers during startup when called with only the option name.
+local DEBUG_MODE = normalize_debug_mode(GetModConfigData("debug_mode"))
+
+local function get_runtime_side()
+    if _G.TheNet == nil then
+        return "NO_NET"
+    end
+
+    if _G.TheNet.IsDedicated ~= nil and _G.TheNet:IsDedicated() then
+        return "DEDICATED_SERVER"
+    end
+
+    if _G.TheNet.GetIsServer ~= nil and _G.TheNet:GetIsServer() then
+        return "HOST_SERVER"
+    end
+
+    return "CLIENT"
+end
+
+local function debug_announce(message)
+    if DEBUG_MODE ~= DEBUG_MODE_ANNOUNCE then
+        return
+    end
+
+    -- DST chat/speech is not ideal for very long diagnostic payloads.
+    -- Keep the full line in logs, but trim the in-game copy.
+    local chat_message = message
+    if string.len(chat_message) > 180 then
+        chat_message = string.sub(chat_message, 1, 177) .. "..."
+    end
+
+    if _G.TheNet ~= nil and _G.TheNet.GetIsServer ~= nil and _G.TheNet:GetIsServer() and _G.TheNet.Announce ~= nil then
+        _G.TheNet:Announce(chat_message)
+        return
+    end
+
+    -- Client fallback: show the line locally as player speech when we are not
+    -- allowed to make a server announcement from this Lua context.
+    if _G.ThePlayer ~= nil and _G.ThePlayer.components ~= nil and _G.ThePlayer.components.talker ~= nil then
+        _G.ThePlayer.components.talker:Say(chat_message)
+    end
+end
+
+local function debug_log(...)
+    if DEBUG_MODE == DEBUG_MODE_OFF or print == nil then
+        return
+    end
+
+    local parts = { ... }
+    for i, value in ipairs(parts) do
+        parts[i] = tostring(value)
+    end
+
+    local message = "[Finder][" .. get_runtime_side() .. "] " .. table.concat(parts, " ")
+    print(message)
+    debug_announce(message)
+end
+
+local is_dst = _G.TheSim ~= nil and _G.TheSim:GetGameID() == "DST"
+if not is_dst then
+    return
+end
+
+debug_log("Loaded version=1.6.0 debug_mode=", DEBUG_MODE)
+
+-- --------------------------------------------------------------------------
+-- Client-side highlight helpers
+-- --------------------------------------------------------------------------
+local highlit = {}
+
+local Highlight = _G.require("components/highlight")
+local __Highlight_ApplyColour = Highlight.ApplyColour
+local __Highlight_UnHighlight = Highlight.UnHighlight
+
+local highlight_colour = { r = 0, g = 0.25, b = 0 }
+
+local function custom_ApplyColour(self, ...)
+    local r, g, b =
+        (self.base_add_colour_red or 0),
+        (self.base_add_colour_green or 0),
+        (self.base_add_colour_blue or 0)
+
+    self.base_add_colour_red = r + highlight_colour.r
+    self.base_add_colour_green = g + highlight_colour.g
+    self.base_add_colour_blue = b + highlight_colour.b
+
+    local result = __Highlight_ApplyColour(self, ...)
+
+    self.base_add_colour_red = r
+    self.base_add_colour_green = g
+    self.base_add_colour_blue = b
+
+    return result
+end
+
+local function custom_UnHighlight(self, ...)
+    local flashing = self.flashing
+    self.flashing = true
+
+    local result = __Highlight_UnHighlight(self, ...)
+
+    self.flashing = flashing
+
+    if not self.flashing then
+        local r, g, b =
+            (self.highlight_add_colour_red or 0),
+            (self.highlight_add_colour_green or 0),
+            (self.highlight_add_colour_blue or 0)
+
+        self.highlight_add_colour_red = 0
+        self.highlight_add_colour_green = 0
+        self.highlight_add_colour_blue = 0
+
+        self:ApplyColour()
+
+        self.highlight_add_colour_red = r
+        self.highlight_add_colour_green = g
+        self.highlight_add_colour_blue = b
+    end
+
+    return result
+end
+
+local function unhighlight_all()
+    if #highlit > 0 then
+        debug_log("UnhighlightAll", "count=", #highlit)
+    end
+
+    while #highlit > 0 do
+        local ent = table.remove(highlit)
+        if ent ~= nil and ent:IsValid() and ent.components ~= nil and ent.components.highlight ~= nil then
+            if ent.components.highlight.ApplyColour == custom_ApplyColour then
+                ent.components.highlight.ApplyColour = nil
+            end
+
+            if ent.components.highlight.UnHighlight == custom_UnHighlight then
+                ent.components.highlight.UnHighlight = nil
+            end
+
+            ent.components.highlight:UnHighlight()
+        end
+    end
+end
+
+local function highlight_ent(ent)
+    if ent == nil or not ent:IsValid() then
+        return
+    end
+
+    if ent.entity ~= nil and ent.entity.IsVisible ~= nil and not ent.entity:IsVisible() then
+        return
+    end
+
+    if ent.components == nil then
+        return
+    end
+
+    -- The highlight component drives AnimState. Never try to highlight an
+    -- entity that has no AnimState (e.g. classified/network-only entities);
+    -- doing so would nil-index inside the component and crash the client.
+    if ent.AnimState == nil then
+        return
+    end
+
+    if ent.components.highlight == nil then
+        ent:AddComponent("highlight")
+    end
+
+    if ent.components.highlight ~= nil then
+        ent.components.highlight.ApplyColour = custom_ApplyColour
+        ent.components.highlight.UnHighlight = custom_UnHighlight
+        ent.components.highlight:Highlight(0, 0, 0)
+        debug_log("HighlightEnt", "guid=", ent.GUID or "nil", "prefab=", ent.prefab or "nil")
+        table.insert(highlit, ent)
+    end
+end
+
+-- The server sends world positions of matching containers, not GUIDs. Entity
+-- GUIDs are assigned per-process, so a server GUID means nothing in a remote
+-- client's Ents table (that is why this worked solo but broke with 2 players).
+-- World coordinates, on the other hand, are identical on server and clients.
+local function unpack_positions(packed_positions)
+    local positions = {}
+
+    if type(packed_positions) ~= "string" or packed_positions == "" then
+        return positions
+    end
+
+    for pair in string.gmatch(packed_positions, "[^,]+") do
+        local sx, sz = string.match(pair, "([^_]+)_([^_]+)")
+        local x = tonumber(sx)
+        local z = tonumber(sz)
+        if x ~= nil and z ~= nil then
+            table.insert(positions, { x = x, z = z })
+        end
+    end
+
+    return positions
+end
+
+-- Radius of the local lookup performed at each received position. Kept small so
+-- we don't accidentally grab an unrelated container sitting right next to a
+-- match; %.2f rounding on the server side is well within this margin.
+local RECEIVE_LOOKUP_RADIUS = 0.5
+
+local function highlight_container_at(x, z)
+    local found = _G.TheSim:FindEntities(x, 0, z, RECEIVE_LOOKUP_RADIUS, nil, { "player", "FX", "INLIMBO", "NOCLICK" }) or {}
+
+    for _, ent in ipairs(found) do
+        -- On the client the container's contents are hidden, but the container
+        -- entity itself exists as a replica; that is all we need to highlight it.
+        if ent ~= nil and ent.replica ~= nil and ent.replica.container ~= nil then
+            highlight_ent(ent)
+        end
+    end
+end
+
+-- Server -> client: receives authoritative container positions from the server.
+AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_positions)
+    unhighlight_all()
+
+    local positions = unpack_positions(packed_positions)
+    debug_log("ReceiveHighlight", "count=", #positions, "payload=", packed_positions or "")
+
+    for _, pos in ipairs(positions) do
+        highlight_container_at(pos.x, pos.z)
+    end
+end)
+
+-- --------------------------------------------------------------------------
+-- Server-side container scan
+-- --------------------------------------------------------------------------
+local function container_has_prefab(ent, prefab)
+    if ent == nil or prefab == nil or prefab == "" then
+        return false
+    end
+
+    if ent.components == nil or ent.components.container == nil then
+        return false
+    end
+
+    return ent.components.container:Has(prefab, 1)
+end
+
+local function is_valid_entity(ent)
+    return ent ~= nil and ent.IsValid ~= nil and ent:IsValid()
+end
+
+local function find_player_by_userid(userid)
+    if type(userid) ~= "string" or userid == "" then
+        return nil
+    end
+
+    -- DST usually exposes UserToPlayer on the server. Use it first when available.
+    if _G.UserToPlayer ~= nil then
+        local player = _G.UserToPlayer(userid)
+        if is_valid_entity(player) then
+            return player
+        end
+    end
+
+    -- Fallback for builds/mod contexts where UserToPlayer is not exported.
+    if _G.AllPlayers ~= nil then
+        for _, player in ipairs(_G.AllPlayers) do
+            if is_valid_entity(player) and player.userid == userid then
+                return player
+            end
+        end
+    end
+
+    return nil
+end
+
+local function resolve_rpc_player(sender)
+    -- In most cases AddModRPCHandler passes the player entity directly.
+    if is_valid_entity(sender) and sender.Transform ~= nil then
+        return sender, sender.userid
+    end
+
+    -- Some multiplayer/client contexts can pass a sender/client-like table instead.
+    local userid = nil
+
+    if type(sender) == "string" then
+        userid = sender
+    elseif sender ~= nil then
+        userid = sender.userid or sender.user_id or sender.clientuserid
+
+        if is_valid_entity(sender.inst) and sender.inst.Transform ~= nil then
+            return sender.inst, sender.inst.userid or userid
+        end
+    end
+
+    local player = find_player_by_userid(userid)
+    if player ~= nil then
+        return player, player.userid or userid
+    end
+
+    return nil, userid
+end
+
+local function scan_nearby_containers(player, prefab)
+    if not is_valid_entity(player) or player.Transform == nil or prefab == nil or prefab == "" then
+        debug_log("Scan skipped", "valid_player=", tostring(is_valid_entity(player)), "has_transform=", tostring(player ~= nil and player.Transform ~= nil), "prefab=", prefab or "nil")
+        return ""
+    end
+
+    local x, y, z = player.Transform:GetWorldPosition()
+    debug_log("Scan started", "userid=", player.userid or "nil", "prefab=", prefab, "x=", x, "y=", y, "z=", z, "radius=", SEARCH_RADIUS)
+
+    local entities = _G.TheSim:FindEntities(x, y, z, SEARCH_RADIUS, nil, { "NOBLOCK", "player", "FX", "INLIMBO" }) or {}
+    local matches = {}
+
+    for _, ent in ipairs(entities) do
+        if is_valid_entity(ent) and ent.Transform ~= nil and container_has_prefab(ent, prefab) then
+            -- Send world coordinates, not GUIDs: GUIDs are per-process and do
+            -- not match on remote clients. Positions are consistent everywhere.
+            local ex, ey, ez = ent.Transform:GetWorldPosition()
+            table.insert(matches, string.format("%.2f_%.2f", ex, ez))
+
+            if #matches >= MAX_RESULTS then
+                break
+            end
+        end
+    end
+
+    debug_log("Scan finished", "prefab=", prefab, "entities=", #entities, "matches=", #matches)
+    return table.concat(matches, ",")
+end
+
+-- Client -> server: asks the server to scan real container contents.
+AddModRPCHandler(MOD_RPC_NAMESPACE, "RequestHighlight", function(sender, prefab)
+    local player, userid = resolve_rpc_player(sender)
+    debug_log("RequestHighlight received", "sender_type=", type(sender), "userid=", userid or "nil", "prefab=", prefab or "nil")
+
+    if userid == nil or userid == "" then
+        debug_log("RequestHighlight aborted: missing userid")
+        return
+    end
+
+    if type(prefab) ~= "string" then
+        prefab = ""
+    end
+
+    -- Avoid accepting unexpectedly large RPC payloads.
+    if #prefab > 128 then
+        prefab = ""
+    end
+
+    local packed_positions = scan_nearby_containers(player, prefab)
+    debug_log("RequestHighlight sending", "userid=", userid, "payload=", packed_positions)
+    _G.SendModRPCToClient(_G.GetClientModRPC(MOD_RPC_NAMESPACE, "ReceiveHighlight"), userid, packed_positions)
+end)
+
+-- --------------------------------------------------------------------------
+-- Client UI hooks
+-- --------------------------------------------------------------------------
+local function request_highlight_for_prefab(prefab)
+    debug_log("Client request", "prefab=", prefab or "nil")
+    unhighlight_all()
+
+    if type(prefab) ~= "string" or prefab == "" then
+        debug_log("Client request skipped: empty prefab")
+        return
+    end
+
+    _G.SendModRPCToServer(_G.GetModRPC(MOD_RPC_NAMESPACE, "RequestHighlight"), prefab)
+end
+
+local function onactiveitem(owner, data)
+    debug_log("newactiveitem", "owner=", owner ~= nil and (owner.userid or owner.prefab or "unknown") or "nil", "item=", data ~= nil and data.item ~= nil and (data.item.prefab or "no_prefab") or "nil")
+
+    if data ~= nil and data.item ~= nil and data.item.prefab ~= nil then
+        request_highlight_for_prefab(data.item.prefab)
+    else
+        unhighlight_all()
+    end
+end
+
+local function init_client_player(owner)
+    if owner == nil or owner._finder_server_side_inited then
+        return
+    end
+
+    owner._finder_server_side_inited = true
+    debug_log("Init client player", "userid=", owner.userid or "nil", "prefab=", owner.prefab or "nil")
+    owner:ListenForEvent("newactiveitem", onactiveitem)
+end
+
+if not _G.TheNet:IsDedicated() then
+    AddPrefabPostInit("world", function(world)
+        world:ListenForEvent("playeractivated", function(_, owner)
+            if owner == _G.ThePlayer then
+                init_client_player(owner)
+            end
+        end)
+    end)
+
+    local IngredientUI = _G.require("widgets/ingredientui")
+    local __IngredientUI_OnGainFocus = IngredientUI.OnGainFocus
+    local sw_remap
+
+    function IngredientUI:OnGainFocus(...)
+        local tex = self.ing and self.ing.texture and self.ing.texture:match("[^/]+$")
+        if tex ~= nil then
+            tex = tex:gsub("%.tex$", "")
+        end
+
+        local owner = self.parent and self.parent.parent and self.parent.parent.owner
+
+        if tex ~= nil and owner ~= nil then
+            if _G.SaveGameIndex ~= nil and _G.SaveGameIndex.IsModeShipwrecked ~= nil and
+                _G.SaveGameIndex:IsModeShipwrecked() and _G.SW_ICONS ~= nil then
+                if sw_remap == nil then
+                    sw_remap = {}
+                    for prefab, icon in pairs(_G.SW_ICONS) do
+                        sw_remap[icon] = prefab
+                    end
+                end
+
+                if sw_remap[tex] ~= nil then
+                    tex = sw_remap[tex]
+                end
+            end
+
+            debug_log("Ingredient focus", "tex=", tex, "owner=", owner.userid or owner.prefab or "unknown")
+            request_highlight_for_prefab(tex)
+        end
+
+        if __IngredientUI_OnGainFocus ~= nil then
+            return __IngredientUI_OnGainFocus(self, ...)
+        end
+    end
+
+    local TabGroup = _G.require("widgets/tabgroup")
+    local __TabGroup_DeselectAll = TabGroup.DeselectAll
+
+    function TabGroup:DeselectAll(...)
+        debug_log("TabGroup DeselectAll")
+        unhighlight_all()
+        return __TabGroup_DeselectAll(self, ...)
+    end
+end
