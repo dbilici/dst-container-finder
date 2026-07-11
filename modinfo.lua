@@ -1,7 +1,7 @@
 name = 'Container Finder'
-description = 'Highlights nearby storage containers that contain the selected item. Server-side scan, client-side highlight. Includes configurable range and optional cooking/drying target support.'
+description = 'Highlights nearby storage containers that contain the selected item. Server-side scan, client-side highlight. Includes configurable range and optional backpack/cooking/drying target support.'
 author = 'k0za1ak'
-version = '1.6.1'
+version = '1.6.2'
 forumthread = ''
 api_version = 10
 -- api_version_dst = 10 -- not needed when api_version = 10
@@ -52,6 +52,17 @@ configuration_options =
         name = 'include_cooking_stations',
         label = 'Cooking Stations',
         hover = 'Also highlight cooking stations such as crock pots when they contain the selected ingredient.',
+        options =
+        {
+            { description = 'Disabled', data = 'disabled' },
+            { description = 'Enabled', data = 'enabled' },
+        },
+        default = 'disabled',
+    },
+    {
+        name = 'include_dropped_backpacks',
+        label = 'Dropped Backpacks',
+        hover = 'Also highlight dropped backpacks and portable bags when they contain the selected item.',
         options =
         {
             { description = 'Disabled', data = 'disabled' },

@@ -13,7 +13,7 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 - Author: `k0za1ak`
 - Source repository: https://github.com/dbilici/dst-container-finder
 - Repository folder: `dst-container-finder`
-- Version: `1.6.1`
+- Version: `1.6.2`
 
 ## Features
 
@@ -22,7 +22,7 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 - Sends container world positions to clients for multiplayer-safe highlighting.
 - Supports ingredient UI focus and active item changes.
 - Adds configurable search range.
-- Lets players include or exclude storage containers, cooking stations, and drying racks.
+- Lets players include or exclude storage containers, cooking stations, dropped backpacks, and drying racks.
 - Includes optional debug modes for log or chat + log diagnostics.
 
 ## Configuration
@@ -32,6 +32,7 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 | Search Range | Short, Normal, Wide, Very Wide | Normal |
 | Storage Containers | Enabled, Disabled | Enabled |
 | Cooking Stations | Disabled, Enabled | Disabled |
+| Dropped Backpacks | Disabled, Enabled | Disabled |
 | Drying Racks | Disabled, Enabled | Disabled |
 | Debug Mode | Off, Log, Chat + Log | Off |
 

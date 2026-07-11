@@ -14,10 +14,10 @@ Features:
 - Multiplayer-safe highlight flow sends container positions instead of process-local GUIDs.
 - Works when selecting an active item or focusing an ingredient in the crafting UI.
 - Configurable search range.
-- Optional support for cooking stations and drying racks.
+- Optional support for cooking stations, dropped backpacks, and drying racks.
 - Optional Debug Mode: Off, Log, or Chat + Log.
 
-Version: 1.6.1
+Version: 1.6.2
 Author: k0za1ak
 Workshop ID: TBD
 Workshop URL: TBD

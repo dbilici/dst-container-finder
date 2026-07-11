@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2 - Dropped backpack option
+
+- Added a `Dropped Backpacks` option.
+- Kept dropped backpacks disabled by default.
+- Separated backpack-like portable containers from regular storage containers.
+
 ## 1.6.1 - Search target options
 
 - Added configurable search range.

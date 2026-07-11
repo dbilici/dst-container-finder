@@ -59,6 +59,7 @@ end
 local SEARCH_RADIUS = get_config_number("search_radius", DEFAULT_SEARCH_RADIUS)
 local INCLUDE_STORAGE_CONTAINERS = get_config_enabled("include_storage_containers", true)
 local INCLUDE_COOKING_STATIONS = get_config_enabled("include_cooking_stations", false)
+local INCLUDE_DROPPED_BACKPACKS = get_config_enabled("include_dropped_backpacks", false)
 local INCLUDE_DRYING_RACKS = get_config_enabled("include_drying_racks", false)
 
 local function get_runtime_side()
@@ -122,11 +123,12 @@ if not is_dst then
 end
 
 debug_log(
-    "Loaded version=1.6.1",
+    "Loaded version=1.6.2",
     "debug_mode=", DEBUG_MODE,
     "radius=", SEARCH_RADIUS,
     "storage=", INCLUDE_STORAGE_CONTAINERS,
     "cooking=", INCLUDE_COOKING_STATIONS,
+    "backpacks=", INCLUDE_DROPPED_BACKPACKS,
     "drying=", INCLUDE_DRYING_RACKS
 )
 
@@ -280,6 +282,17 @@ local DRYING_RACK_PREFABS = {
     meatrack = true,
 }
 
+local BACKPACK_PREFABS = {
+    backpack = true,
+    piggyback = true,
+    krampus_sack = true,
+    candybag = true,
+    icepack = true,
+    seedpouch = true,
+    spicepack = true,
+    beargerfur_sack = true,
+}
+
 local function has_tag(ent, tag)
     return ent ~= nil and ent.HasTag ~= nil and ent:HasTag(tag)
 end
@@ -308,12 +321,40 @@ local function is_drying_rack(ent)
         )
 end
 
+local function is_dropped_backpack(ent)
+    return ent ~= nil
+        and ent.components ~= nil
+        and ent.components.container ~= nil
+        and (
+            BACKPACK_PREFABS[ent.prefab or ""] == true
+            or has_tag(ent, "backpack")
+            or has_tag(ent, "portableitem")
+            or has_component(ent, "inventoryitem")
+        )
+end
+
+local function is_client_dropped_backpack(ent)
+    return ent ~= nil
+        and ent.replica ~= nil
+        and ent.replica.container ~= nil
+        and (
+            BACKPACK_PREFABS[ent.prefab or ""] == true
+            or has_tag(ent, "backpack")
+            or has_tag(ent, "portableitem")
+            or (
+                ent.replica.inventoryitem ~= nil
+                or has_component(ent, "inventoryitem")
+            )
+        )
+end
+
 local function is_storage_container(ent)
     return ent ~= nil
         and ent.components ~= nil
         and ent.components.container ~= nil
         and not is_cooking_station(ent)
         and not is_drying_rack(ent)
+        and not is_dropped_backpack(ent)
 end
 
 local function is_client_storage_container(ent)
@@ -322,6 +363,7 @@ local function is_client_storage_container(ent)
         and ent.replica.container ~= nil
         and not is_cooking_station(ent)
         and not is_drying_rack(ent)
+        and not is_client_dropped_backpack(ent)
 end
 
 local function is_client_highlight_target(ent)
@@ -330,6 +372,10 @@ local function is_client_highlight_target(ent)
     end
 
     if INCLUDE_COOKING_STATIONS and is_cooking_station(ent) then
+        return true
+    end
+
+    if INCLUDE_DROPPED_BACKPACKS and is_client_dropped_backpack(ent) then
         return true
     end
 
@@ -449,6 +495,11 @@ local function entity_has_prefab(ent, prefab)
     if is_drying_rack(ent) then
         return INCLUDE_DRYING_RACKS
             and (container_component_has_prefab(ent, prefab) or dryer_has_prefab(ent, prefab))
+    end
+
+    if is_dropped_backpack(ent) then
+        return INCLUDE_DROPPED_BACKPACKS
+            and container_component_has_prefab(ent, prefab)
     end
 
     return INCLUDE_STORAGE_CONTAINERS
