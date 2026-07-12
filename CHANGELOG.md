@@ -3,6 +3,7 @@
 ## 1.6.2 - Dropped backpack option
 
 - Added a `Dropped Backpacks` option.
+- Added Steam Workshop ID and URL metadata.
 - Kept dropped backpacks disabled by default.
 - Separated backpack-like portable containers from regular storage containers.
 

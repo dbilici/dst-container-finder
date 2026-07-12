@@ -5,8 +5,8 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 ## Status
 
 - Steam Workshop visibility: Friends Only
-- Workshop ID: TBD
-- Workshop URL: TBD
+- Workshop ID: `3750923688`
+- Workshop URL: https://steamcommunity.com/sharedfiles/filedetails/?id=3750923688
 - Steam title: `Container Finder`
 - Local source package: `Chest_Finder`
 - Mod name: `Container Finder`

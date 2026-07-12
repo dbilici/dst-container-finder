@@ -19,8 +19,8 @@ Features:
 
 Version: 1.6.2
 Author: k0za1ak
-Workshop ID: TBD
-Workshop URL: TBD
+Workshop ID: 3750923688
+Workshop URL: https://steamcommunity.com/sharedfiles/filedetails/?id=3750923688
 
 Source code:
 https://github.com/dbilici/dst-container-finder
