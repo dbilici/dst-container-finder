@@ -123,7 +123,7 @@ if not is_dst then
 end
 
 debug_log(
-    "Loaded version=1.6.2",
+    "Loaded version=1.6.3",
     "debug_mode=", DEBUG_MODE,
     "radius=", SEARCH_RADIUS,
     "storage=", INCLUDE_STORAGE_CONTAINERS,
@@ -704,4 +704,22 @@ if not _G.TheNet:IsDedicated() then
         unhighlight_all()
         return __TabGroup_DeselectAll(self, ...)
     end
+end
+
+_G.CONTAINER_FINDER_DEBUG = function()
+    if print == nil then
+        return
+    end
+
+    local message = "[Finder][" .. get_runtime_side() .. "] status"
+        .. " version=1.6.3"
+        .. " debug_mode=" .. tostring(DEBUG_MODE)
+        .. " radius=" .. tostring(SEARCH_RADIUS)
+        .. " storage=" .. tostring(INCLUDE_STORAGE_CONTAINERS)
+        .. " cooking=" .. tostring(INCLUDE_COOKING_STATIONS)
+        .. " backpacks=" .. tostring(INCLUDE_DROPPED_BACKPACKS)
+        .. " drying=" .. tostring(INCLUDE_DRYING_RACKS)
+        .. " active_highlights=" .. tostring(#highlit)
+
+    print(message)
 end

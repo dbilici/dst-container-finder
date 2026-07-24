@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.3 - Diagnostics and Workshop copy
+
+- Added the `CONTAINER_FINDER_DEBUG()` console status command.
+- Expanded the Workshop description with triggers, target types, defaults, and
+  multiplayer requirements.
+
 ## 1.6.2 - Dropped backpack option
 
 - Added a `Dropped Backpacks` option.

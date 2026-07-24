@@ -13,7 +13,7 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 - Author: `k0za1ak`
 - Source repository: https://github.com/dbilici/dst-container-finder
 - Repository folder: `dst-container-finder`
-- Version: `1.6.2`
+- Version: `1.6.3`
 
 ## Features
 
@@ -35,6 +35,16 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 | Dropped Backpacks | Disabled, Enabled | Disabled |
 | Drying Racks | Disabled, Enabled | Disabled |
 | Debug Mode | Off, Log, Chat + Log | Off |
+
+## Diagnostics
+
+`Log` writes detailed scan/RPC/highlight activity to the client and server
+logs. `Chat + Log` also surfaces shortened lines in game while testing. The
+following console command prints a one-line status even when Debug Mode is off:
+
+```text
+CONTAINER_FINDER_DEBUG()
+```
 
 ## Install Locally
 
