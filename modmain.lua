@@ -138,6 +138,10 @@ debug_log(
 local highlit = {}
 local accept_highlight_response = false
 local active_item_prefab = nil
+local current_highlight_prefab = nil
+local current_highlight_request_id = nil
+local next_highlight_request_id = 0
+local focused_ingredient_ui = nil
 
 local Highlight = _G.require("components/highlight")
 local __Highlight_ApplyColour = Highlight.ApplyColour
@@ -215,6 +219,8 @@ end
 
 local function clear_highlights(reason)
     accept_highlight_response = false
+    current_highlight_prefab = nil
+    current_highlight_request_id = nil
     debug_log("Clear highlights", "reason=", reason or "unspecified")
     unhighlight_all()
 end
@@ -407,16 +413,30 @@ local function highlight_container_at(x, z)
 end
 
 -- Server -> client: receives authoritative container positions from the server.
-AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_positions)
-    unhighlight_all()
-
-    if not accept_highlight_response then
-        debug_log("ReceiveHighlight ignored: no active highlight request")
+AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_positions, response_prefab, response_request_id)
+    if not accept_highlight_response
+        or response_prefab ~= current_highlight_prefab
+        or response_request_id ~= current_highlight_request_id then
+        debug_log(
+            "ReceiveHighlight ignored",
+            "response_prefab=", response_prefab or "nil",
+            "current_prefab=", current_highlight_prefab or "nil",
+            "response_request_id=", response_request_id or "nil",
+            "current_request_id=", current_highlight_request_id or "nil"
+        )
         return
     end
 
+    unhighlight_all()
+
     local positions = unpack_positions(packed_positions)
-    debug_log("ReceiveHighlight", "count=", #positions, "payload=", packed_positions or "")
+    debug_log(
+        "ReceiveHighlight",
+        "prefab=", response_prefab,
+        "request_id=", response_request_id,
+        "count=", #positions,
+        "payload=", packed_positions or ""
+    )
 
     for _, pos in ipairs(positions) do
         highlight_container_at(pos.x, pos.z)
@@ -606,9 +626,15 @@ local function scan_nearby_containers(player, prefab)
 end
 
 -- Client -> server: asks the server to scan real container contents.
-AddModRPCHandler(MOD_RPC_NAMESPACE, "RequestHighlight", function(sender, prefab)
+AddModRPCHandler(MOD_RPC_NAMESPACE, "RequestHighlight", function(sender, prefab, request_id)
     local player, userid = resolve_rpc_player(sender)
-    debug_log("RequestHighlight received", "sender_type=", type(sender), "userid=", userid or "nil", "prefab=", prefab or "nil")
+    debug_log(
+        "RequestHighlight received",
+        "sender_type=", type(sender),
+        "userid=", userid or "nil",
+        "prefab=", prefab or "nil",
+        "request_id=", request_id or "nil"
+    )
 
     if userid == nil or userid == "" then
         debug_log("RequestHighlight aborted: missing userid")
@@ -624,9 +650,20 @@ AddModRPCHandler(MOD_RPC_NAMESPACE, "RequestHighlight", function(sender, prefab)
         prefab = ""
     end
 
+    if type(request_id) ~= "number" then
+        debug_log("RequestHighlight aborted: invalid request id")
+        return
+    end
+
     local packed_positions = scan_nearby_containers(player, prefab)
     debug_log("RequestHighlight sending", "userid=", userid, "payload=", packed_positions)
-    _G.SendModRPCToClient(_G.GetClientModRPC(MOD_RPC_NAMESPACE, "ReceiveHighlight"), userid, packed_positions)
+    _G.SendModRPCToClient(
+        _G.GetClientModRPC(MOD_RPC_NAMESPACE, "ReceiveHighlight"),
+        userid,
+        packed_positions,
+        prefab,
+        request_id
+    )
 end)
 
 -- --------------------------------------------------------------------------
@@ -634,16 +671,32 @@ end)
 -- --------------------------------------------------------------------------
 local function request_highlight_for_prefab(prefab)
     debug_log("Client request", "prefab=", prefab or "nil")
-    unhighlight_all()
-    accept_highlight_response = false
 
     if type(prefab) ~= "string" or prefab == "" then
         debug_log("Client request skipped: empty prefab")
+        clear_highlights("empty prefab request")
         return
     end
 
+    if accept_highlight_response and current_highlight_prefab == prefab then
+        debug_log("Client request skipped: prefab already active", "prefab=", prefab)
+        return
+    end
+
+    unhighlight_all()
+    next_highlight_request_id = next_highlight_request_id + 1
+    if next_highlight_request_id > 1000000000 then
+        next_highlight_request_id = 1
+    end
+
     accept_highlight_response = true
-    _G.SendModRPCToServer(_G.GetModRPC(MOD_RPC_NAMESPACE, "RequestHighlight"), prefab)
+    current_highlight_prefab = prefab
+    current_highlight_request_id = next_highlight_request_id
+    _G.SendModRPCToServer(
+        _G.GetModRPC(MOD_RPC_NAMESPACE, "RequestHighlight"),
+        prefab,
+        current_highlight_request_id
+    )
 end
 
 local function restore_active_item_or_clear(reason)
@@ -660,10 +713,14 @@ local function onactiveitem(owner, data)
 
     active_item_prefab = data ~= nil and data.item ~= nil and data.item.prefab or nil
 
-    if active_item_prefab ~= nil then
-        request_highlight_for_prefab(active_item_prefab)
+    if focused_ingredient_ui == nil then
+        if active_item_prefab ~= nil then
+            request_highlight_for_prefab(active_item_prefab)
+        else
+            clear_highlights("active item cleared")
+        end
     else
-        clear_highlights("active item cleared")
+        debug_log("Active item change deferred while ingredient is focused")
     end
 end
 
@@ -700,6 +757,8 @@ if not _G.TheNet:IsDedicated() then
         local owner = self.parent and self.parent.parent and self.parent.parent.owner
 
         if tex ~= nil and owner ~= nil then
+            focused_ingredient_ui = self
+
             if _G.SaveGameIndex ~= nil and _G.SaveGameIndex.IsModeShipwrecked ~= nil and
                 _G.SaveGameIndex:IsModeShipwrecked() and _G.SW_ICONS ~= nil then
                 if sw_remap == nil then
@@ -724,8 +783,13 @@ if not _G.TheNet:IsDedicated() then
     end
 
     function IngredientUI:OnLoseFocus(...)
-        debug_log("Ingredient focus cleared")
-        restore_active_item_or_clear("ingredient focus lost")
+        if focused_ingredient_ui == self then
+            focused_ingredient_ui = nil
+            debug_log("Ingredient focus cleared")
+            restore_active_item_or_clear("ingredient focus lost")
+        else
+            debug_log("Ingredient focus loss ignored: widget was not active")
+        end
 
         if __IngredientUI_OnLoseFocus ~= nil then
             return __IngredientUI_OnLoseFocus(self, ...)
@@ -737,7 +801,10 @@ if not _G.TheNet:IsDedicated() then
 
     function TabGroup:DeselectAll(...)
         debug_log("TabGroup DeselectAll")
-        restore_active_item_or_clear("crafting tab deselected")
+        if focused_ingredient_ui ~= nil then
+            focused_ingredient_ui = nil
+            restore_active_item_or_clear("crafting tab deselected")
+        end
         return __TabGroup_DeselectAll(self, ...)
     end
 end

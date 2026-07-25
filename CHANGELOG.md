@@ -5,6 +5,8 @@
 - Restore the held active item's container highlights after crafting ingredient
   focus ends or the crafting tab closes.
 - Keep the 1.6.4 ingredient-hover cleanup and delayed-response protection.
+- Track the actual focused ingredient widget, deduplicate repeated requests for
+  the same prefab, and reject replies for older request IDs.
 
 ## 1.6.4 - Crafting ingredient highlight cleanup
 
