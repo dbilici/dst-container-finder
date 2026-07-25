@@ -13,7 +13,7 @@ Friends-only Don't Starve Together mod that highlights nearby containers contain
 - Author: `k0za1ak`
 - Source repository: https://github.com/dbilici/dst-container-finder
 - Repository folder: `dst-container-finder`
-- Version: `1.6.5`
+- Version: `1.6.6`
 
 ## Features
 

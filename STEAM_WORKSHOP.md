@@ -46,7 +46,7 @@ Use [b]Log[/b] for quiet diagnostics or [b]Chat + Log[/b] during a short live
 test. Run [code]CONTAINER_FINDER_DEBUG()[/code] in the console to print the
 current range, target filters, runtime side, and active highlight count.
 
-Version: 1.6.5
+Version: 1.6.6
 
 Source code and bug reports:
 https://github.com/dbilici/dst-container-finder

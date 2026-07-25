@@ -123,7 +123,7 @@ if not is_dst then
 end
 
 debug_log(
-    "Loaded version=1.6.5",
+    "Loaded version=1.6.6",
     "debug_mode=", DEBUG_MODE,
     "radius=", SEARCH_RADIUS,
     "storage=", INCLUDE_STORAGE_CONTAINERS,
@@ -815,7 +815,7 @@ _G.CONTAINER_FINDER_DEBUG = function()
     end
 
     local message = "[Finder][" .. get_runtime_side() .. "] status"
-        .. " version=1.6.5"
+        .. " version=1.6.6"
         .. " debug_mode=" .. tostring(DEBUG_MODE)
         .. " radius=" .. tostring(SEARCH_RADIUS)
         .. " storage=" .. tostring(INCLUDE_STORAGE_CONTAINERS)
