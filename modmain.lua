@@ -123,7 +123,7 @@ if not is_dst then
 end
 
 debug_log(
-    "Loaded version=1.6.4",
+    "Loaded version=1.6.5",
     "debug_mode=", DEBUG_MODE,
     "radius=", SEARCH_RADIUS,
     "storage=", INCLUDE_STORAGE_CONTAINERS,
@@ -137,6 +137,7 @@ debug_log(
 -- --------------------------------------------------------------------------
 local highlit = {}
 local accept_highlight_response = false
+local active_item_prefab = nil
 
 local Highlight = _G.require("components/highlight")
 local __Highlight_ApplyColour = Highlight.ApplyColour
@@ -645,11 +646,22 @@ local function request_highlight_for_prefab(prefab)
     _G.SendModRPCToServer(_G.GetModRPC(MOD_RPC_NAMESPACE, "RequestHighlight"), prefab)
 end
 
+local function restore_active_item_or_clear(reason)
+    if type(active_item_prefab) == "string" and active_item_prefab ~= "" then
+        debug_log("Restore active item highlight", "prefab=", active_item_prefab, "reason=", reason or "unspecified")
+        request_highlight_for_prefab(active_item_prefab)
+    else
+        clear_highlights(reason)
+    end
+end
+
 local function onactiveitem(owner, data)
     debug_log("newactiveitem", "owner=", owner ~= nil and (owner.userid or owner.prefab or "unknown") or "nil", "item=", data ~= nil and data.item ~= nil and (data.item.prefab or "no_prefab") or "nil")
 
-    if data ~= nil and data.item ~= nil and data.item.prefab ~= nil then
-        request_highlight_for_prefab(data.item.prefab)
+    active_item_prefab = data ~= nil and data.item ~= nil and data.item.prefab or nil
+
+    if active_item_prefab ~= nil then
+        request_highlight_for_prefab(active_item_prefab)
     else
         clear_highlights("active item cleared")
     end
@@ -713,7 +725,7 @@ if not _G.TheNet:IsDedicated() then
 
     function IngredientUI:OnLoseFocus(...)
         debug_log("Ingredient focus cleared")
-        clear_highlights("ingredient focus lost")
+        restore_active_item_or_clear("ingredient focus lost")
 
         if __IngredientUI_OnLoseFocus ~= nil then
             return __IngredientUI_OnLoseFocus(self, ...)
@@ -725,7 +737,7 @@ if not _G.TheNet:IsDedicated() then
 
     function TabGroup:DeselectAll(...)
         debug_log("TabGroup DeselectAll")
-        clear_highlights("crafting tab deselected")
+        restore_active_item_or_clear("crafting tab deselected")
         return __TabGroup_DeselectAll(self, ...)
     end
 end
@@ -736,7 +748,7 @@ _G.CONTAINER_FINDER_DEBUG = function()
     end
 
     local message = "[Finder][" .. get_runtime_side() .. "] status"
-        .. " version=1.6.4"
+        .. " version=1.6.5"
         .. " debug_mode=" .. tostring(DEBUG_MODE)
         .. " radius=" .. tostring(SEARCH_RADIUS)
         .. " storage=" .. tostring(INCLUDE_STORAGE_CONTAINERS)

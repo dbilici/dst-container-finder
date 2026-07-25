@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.5 - Active item highlight restoration
+
+- Restore the held active item's container highlights after crafting ingredient
+  focus ends or the crafting tab closes.
+- Keep the 1.6.4 ingredient-hover cleanup and delayed-response protection.
+
 ## 1.6.4 - Crafting ingredient highlight cleanup
 
 - Clear container highlights when the cursor leaves a crafting ingredient.
