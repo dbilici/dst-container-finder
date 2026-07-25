@@ -1,7 +1,7 @@
 name = 'Container Finder'
 description = 'Highlights nearby storage containers that contain the selected item. Server-side scan, client-side highlight. Includes configurable range and optional backpack/cooking/drying target support.'
 author = 'k0za1ak'
-version = '1.6.3'
+version = '1.6.4'
 forumthread = ''
 api_version = 10
 -- api_version_dst = 10 -- not needed when api_version = 10

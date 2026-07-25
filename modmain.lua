@@ -123,7 +123,7 @@ if not is_dst then
 end
 
 debug_log(
-    "Loaded version=1.6.3",
+    "Loaded version=1.6.4",
     "debug_mode=", DEBUG_MODE,
     "radius=", SEARCH_RADIUS,
     "storage=", INCLUDE_STORAGE_CONTAINERS,
@@ -136,6 +136,7 @@ debug_log(
 -- Client-side highlight helpers
 -- --------------------------------------------------------------------------
 local highlit = {}
+local accept_highlight_response = false
 
 local Highlight = _G.require("components/highlight")
 local __Highlight_ApplyColour = Highlight.ApplyColour
@@ -209,6 +210,12 @@ local function unhighlight_all()
             ent.components.highlight:UnHighlight()
         end
     end
+end
+
+local function clear_highlights(reason)
+    accept_highlight_response = false
+    debug_log("Clear highlights", "reason=", reason or "unspecified")
+    unhighlight_all()
 end
 
 local function highlight_ent(ent)
@@ -401,6 +408,11 @@ end
 -- Server -> client: receives authoritative container positions from the server.
 AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_positions)
     unhighlight_all()
+
+    if not accept_highlight_response then
+        debug_log("ReceiveHighlight ignored: no active highlight request")
+        return
+    end
 
     local positions = unpack_positions(packed_positions)
     debug_log("ReceiveHighlight", "count=", #positions, "payload=", packed_positions or "")
@@ -622,12 +634,14 @@ end)
 local function request_highlight_for_prefab(prefab)
     debug_log("Client request", "prefab=", prefab or "nil")
     unhighlight_all()
+    accept_highlight_response = false
 
     if type(prefab) ~= "string" or prefab == "" then
         debug_log("Client request skipped: empty prefab")
         return
     end
 
+    accept_highlight_response = true
     _G.SendModRPCToServer(_G.GetModRPC(MOD_RPC_NAMESPACE, "RequestHighlight"), prefab)
 end
 
@@ -637,7 +651,7 @@ local function onactiveitem(owner, data)
     if data ~= nil and data.item ~= nil and data.item.prefab ~= nil then
         request_highlight_for_prefab(data.item.prefab)
     else
-        unhighlight_all()
+        clear_highlights("active item cleared")
     end
 end
 
@@ -662,6 +676,7 @@ if not _G.TheNet:IsDedicated() then
 
     local IngredientUI = _G.require("widgets/ingredientui")
     local __IngredientUI_OnGainFocus = IngredientUI.OnGainFocus
+    local __IngredientUI_OnLoseFocus = IngredientUI.OnLoseFocus
     local sw_remap
 
     function IngredientUI:OnGainFocus(...)
@@ -696,12 +711,21 @@ if not _G.TheNet:IsDedicated() then
         end
     end
 
+    function IngredientUI:OnLoseFocus(...)
+        debug_log("Ingredient focus cleared")
+        clear_highlights("ingredient focus lost")
+
+        if __IngredientUI_OnLoseFocus ~= nil then
+            return __IngredientUI_OnLoseFocus(self, ...)
+        end
+    end
+
     local TabGroup = _G.require("widgets/tabgroup")
     local __TabGroup_DeselectAll = TabGroup.DeselectAll
 
     function TabGroup:DeselectAll(...)
         debug_log("TabGroup DeselectAll")
-        unhighlight_all()
+        clear_highlights("crafting tab deselected")
         return __TabGroup_DeselectAll(self, ...)
     end
 end
@@ -712,7 +736,7 @@ _G.CONTAINER_FINDER_DEBUG = function()
     end
 
     local message = "[Finder][" .. get_runtime_side() .. "] status"
-        .. " version=1.6.3"
+        .. " version=1.6.4"
         .. " debug_mode=" .. tostring(DEBUG_MODE)
         .. " radius=" .. tostring(SEARCH_RADIUS)
         .. " storage=" .. tostring(INCLUDE_STORAGE_CONTAINERS)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.4 - Crafting ingredient highlight cleanup
+
+- Clear container highlights when the cursor leaves a crafting ingredient.
+- Ignore delayed server highlight responses after ingredient focus has ended.
+
 ## 1.6.3 - Diagnostics and Workshop copy
 
 - Added the `CONTAINER_FINDER_DEBUG()` console status command.
