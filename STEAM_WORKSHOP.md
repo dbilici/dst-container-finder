@@ -18,14 +18,14 @@ containers that already hold that item.
 [*]Focusing a crafting ingredient scans for that ingredient.
 [*]Clearing the cursor or crafting focus clears the highlights.
 [*]The server checks real container contents; each client renders its own highlights.
-[*]Only world positions are sent to the requesting player, avoiding process-local entity ID problems in multiplayer.
+[*]The requesting player receives each matching container's position and network ID, so overlapping containers are highlighted individually.
 [/list]
 
 [h2]Configuration[/h2]
 
 [table]
 [tr][th]Option[/th][th]Choices[/th][th]Default[/th][/tr]
-[tr][td]Search Range[/td][td]10 / 20 / 30 / 40 tiles[/td][td]20 tiles[/td][/tr]
+[tr][td]Search Range[/td][td]10 / 20 / 30 / 40 world units[/td][td]20 world units[/td][/tr]
 [tr][td]Storage Containers[/td][td]Enabled / Disabled[/td][td]Enabled[/td][/tr]
 [tr][td]Cooking Stations[/td][td]Enabled / Disabled[/td][td]Disabled[/td][/tr]
 [tr][td]Dropped Backpacks[/td][td]Enabled / Disabled[/td][td]Disabled[/td][/tr]
@@ -46,7 +46,7 @@ Use [b]Log[/b] for quiet diagnostics or [b]Chat + Log[/b] during a short live
 test. Run [code]CONTAINER_FINDER_DEBUG()[/code] in the console to print the
 current range, target filters, runtime side, and active highlight count.
 
-Version: 1.6.6
+Version: 1.6.7
 
 Source code and bug reports:
 https://github.com/dbilici/dst-container-finder

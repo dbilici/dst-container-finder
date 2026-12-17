@@ -34,6 +34,9 @@ jobs:
           find . -name '*.lua' -not -path './.git/*' -print0 \
             | xargs -0 -n1 luac5.1 -p
 
+      - name: Run highlight regression tests
+        run: lua5.1 tests/highlight_spec.lua
+
       - name: Check release metadata
         shell: bash
         run: |

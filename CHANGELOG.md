@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.7 - Exact container highlights
+
+- Match server results by network ID to avoid highlighting overlapping containers that lack the requested item.
+- Label search ranges in world units. The radii remain 10, 20, 30, and 40.
+- Add regression coverage for overlapping containers and delayed highlight responses.
+
 ## 1.6.6 - Highlight request stabilization
 
 - Track the actual focused ingredient widget instead of reacting to unrelated
