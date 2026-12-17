@@ -12,6 +12,7 @@ local table = _G.table
 local string = _G.string
 local print = _G.print
 local MOD_RPC_NAMESPACE = "Finder"
+local VERSION = "1.6.7"
 local DEFAULT_SEARCH_RADIUS = 20
 local MAX_RESULTS = 80
 
@@ -123,7 +124,7 @@ if not is_dst then
 end
 
 debug_log(
-    "Loaded version=1.6.6",
+    "Loaded version=" .. VERSION,
     "debug_mode=", DEBUG_MODE,
     "radius=", SEARCH_RADIUS,
     "storage=", INCLUDE_STORAGE_CONTAINERS,
@@ -258,32 +259,38 @@ local function highlight_ent(ent)
     end
 end
 
--- The server sends world positions of matching containers, not GUIDs. Entity
--- GUIDs are assigned per-process, so a server GUID means nothing in a remote
--- client's Ents table (that is why this worked solo but broke with 2 players).
--- World coordinates, on the other hand, are identical on server and clients.
-local function unpack_positions(packed_positions)
-    local positions = {}
-
-    if type(packed_positions) ~= "string" or packed_positions == "" then
-        return positions
+local function get_network_id(ent)
+    if ent.Network == nil or ent.Network.GetNetworkID == nil then
+        return nil
     end
 
-    for pair in string.gmatch(packed_positions, "[^,]+") do
-        local sx, sz = string.match(pair, "([^_]+)_([^_]+)")
+    local id = ent.Network:GetNetworkID()
+    if id ~= nil and id ~= "" and id ~= 0 and id ~= "0" then
+        return tostring(id)
+    end
+end
+
+-- Coordinates narrow the client lookup. The network ID identifies the exact
+-- match across server and client, since local GUIDs can differ.
+local function unpack_matches(packed_matches)
+    local matches = {}
+    if type(packed_matches) ~= "string" then
+        return matches
+    end
+
+    for entry in string.gmatch(packed_matches, "[^,]+") do
+        local sx, sz, network_id = string.match(entry, "^([^_]+)_([^_]+)_(.+)$")
         local x = tonumber(sx)
         local z = tonumber(sz)
         if x ~= nil and z ~= nil then
-            table.insert(positions, { x = x, z = z })
+            table.insert(matches, { x = x, z = z, network_id = network_id })
         end
     end
 
-    return positions
+    return matches
 end
 
--- Radius of the local lookup performed at each received position. Kept small so
--- we don't accidentally grab an unrelated container sitting right next to a
--- match; %.2f rounding on the server side is well within this margin.
+-- Allow for coordinate rounding and small movements while a reply is in flight.
 local RECEIVE_LOOKUP_RADIUS = 0.5
 
 local COOKING_STATION_PREFABS = {
@@ -400,20 +407,19 @@ local function is_client_highlight_target(ent)
     return false
 end
 
-local function highlight_container_at(x, z)
-    local found = _G.TheSim:FindEntities(x, 0, z, RECEIVE_LOOKUP_RADIUS, nil, { "player", "FX", "INLIMBO", "NOCLICK" }) or {}
+local function highlight_match(match)
+    local found = _G.TheSim:FindEntities(match.x, 0, match.z, RECEIVE_LOOKUP_RADIUS, nil, { "player", "FX", "INLIMBO", "NOCLICK" }) or {}
 
     for _, ent in ipairs(found) do
-        -- The server already decided this position matches. The client only
-        -- needs to pick the visible entity category enabled by configuration.
-        if is_client_highlight_target(ent) then
+        if get_network_id(ent) == match.network_id and is_client_highlight_target(ent) then
             highlight_ent(ent)
+            return
         end
     end
 end
 
--- Server -> client: receives authoritative container positions from the server.
-AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_positions, response_prefab, response_request_id)
+-- Server -> client: receives the exact containers selected by the server.
+AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_matches, response_prefab, response_request_id)
     if not accept_highlight_response
         or response_prefab ~= current_highlight_prefab
         or response_request_id ~= current_highlight_request_id then
@@ -429,17 +435,17 @@ AddClientModRPCHandler(MOD_RPC_NAMESPACE, "ReceiveHighlight", function(packed_po
 
     unhighlight_all()
 
-    local positions = unpack_positions(packed_positions)
+    local matches = unpack_matches(packed_matches)
     debug_log(
         "ReceiveHighlight",
         "prefab=", response_prefab,
         "request_id=", response_request_id,
-        "count=", #positions,
-        "payload=", packed_positions or ""
+        "count=", #matches,
+        "payload=", packed_matches or ""
     )
 
-    for _, pos in ipairs(positions) do
-        highlight_container_at(pos.x, pos.z)
+    for _, match in ipairs(matches) do
+        highlight_match(match)
     end
 end)
 
@@ -610,13 +616,13 @@ local function scan_nearby_containers(player, prefab)
 
     for _, ent in ipairs(entities) do
         if is_valid_entity(ent) and ent.Transform ~= nil and entity_has_prefab(ent, prefab) then
-            -- Send world coordinates, not GUIDs: GUIDs are per-process and do
-            -- not match on remote clients. Positions are consistent everywhere.
-            local ex, ey, ez = ent.Transform:GetWorldPosition()
-            table.insert(matches, string.format("%.2f_%.2f", ex, ez))
-
-            if #matches >= MAX_RESULTS then
-                break
+            local network_id = get_network_id(ent)
+            if network_id ~= nil then
+                local ex, _, ez = ent.Transform:GetWorldPosition()
+                table.insert(matches, string.format("%.2f_%.2f_%s", ex, ez, network_id))
+                if #matches >= MAX_RESULTS then
+                    break
+                end
             end
         end
     end
@@ -655,12 +661,12 @@ AddModRPCHandler(MOD_RPC_NAMESPACE, "RequestHighlight", function(sender, prefab,
         return
     end
 
-    local packed_positions = scan_nearby_containers(player, prefab)
-    debug_log("RequestHighlight sending", "userid=", userid, "payload=", packed_positions)
+    local packed_matches = scan_nearby_containers(player, prefab)
+    debug_log("RequestHighlight sending", "userid=", userid, "payload=", packed_matches)
     _G.SendModRPCToClient(
         _G.GetClientModRPC(MOD_RPC_NAMESPACE, "ReceiveHighlight"),
         userid,
-        packed_positions,
+        packed_matches,
         prefab,
         request_id
     )
@@ -815,7 +821,7 @@ _G.CONTAINER_FINDER_DEBUG = function()
     end
 
     local message = "[Finder][" .. get_runtime_side() .. "] status"
-        .. " version=1.6.6"
+        .. " version=" .. VERSION
         .. " debug_mode=" .. tostring(DEBUG_MODE)
         .. " radius=" .. tostring(SEARCH_RADIUS)
         .. " storage=" .. tostring(INCLUDE_STORAGE_CONTAINERS)
