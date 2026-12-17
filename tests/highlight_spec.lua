@@ -138,4 +138,17 @@ client_entities = { client_neighbor, client_local_only }
 on_active_item(player, { item = { prefab = "rocks" } })
 assert(client_neighbor.components.highlight == nil, "a missing match must not highlight its neighbor")
 
+-- Lua's default tostring rounds these two distinct numeric IDs identically.
+on_active_item(player, {})
+local function numeric_match_id() return 9007199254740990 end
+local function numeric_neighbor_id() return 9007199254740991 end
+server_match.Network.GetNetworkID = numeric_match_id
+client_match.Network.GetNetworkID = numeric_match_id
+server_neighbor.Network.GetNetworkID = numeric_neighbor_id
+client_neighbor.Network.GetNetworkID = numeric_neighbor_id
+client_entities = { client_neighbor, client_match }
+on_active_item(player, { item = { prefab = "rocks" } })
+assert(client_match.components.highlight.active, "the matching numeric network ID should be highlighted")
+assert(client_neighbor.components.highlight == nil, "distinct numeric IDs must not collide during serialization")
+
 print("highlight_spec: OK")

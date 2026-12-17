@@ -265,8 +265,12 @@ local function get_network_id(ent)
     end
 
     local id = ent.Network:GetNetworkID()
-    if id ~= nil and id ~= "" and id ~= 0 and id ~= "0" then
-        return tostring(id)
+    if type(id) == "number" and id ~= 0 then
+        -- Preserve every digit of integer IDs that Lua's tostring would round.
+        return string.format("%.0f", id)
+    end
+    if type(id) == "string" and id ~= "" and id ~= "0" then
+        return id
     end
 end
 
