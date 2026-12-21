@@ -2,6 +2,8 @@
 
 Public Don't Starve Together mod that highlights nearby containers containing the selected item.
 
+![Container Finder](workshop_preview.png)
+
 ## Status
 
 - Steam Workshop visibility: Public
