@@ -15,13 +15,14 @@ Public Don't Starve Together mod that highlights nearby containers containing th
 - Author: `k0za1ak`
 - Source repository: https://github.com/dbilici/dst-container-finder
 - Repository folder: `dst-container-finder`
-- Version: `1.6.6`
+- Source version: `1.6.7`
+- Published Workshop version: `1.6.6`
 
 ## Features
 
 - Highlights nearby storage containers that contain the selected item.
 - Uses a server-side scan so real container contents are checked by the host/server.
-- Sends container world positions to clients for multiplayer-safe highlighting.
+- Sends matching containers' positions and network IDs to the requesting player for precise highlights.
 - Supports ingredient UI focus and active item changes.
 - Adds configurable search range.
 - Lets players include or exclude storage containers, cooking stations, dropped backpacks, and drying racks.
@@ -31,7 +32,7 @@ Public Don't Starve Together mod that highlights nearby containers containing th
 
 | Option | Values | Default |
 | --- | --- | --- |
-| Search Range | Short, Normal, Wide, Very Wide | Normal |
+| Search Range | Short (10), Normal (20), Wide (30), Very Wide (40) world units | Normal (20 world units) |
 | Storage Containers | Enabled, Disabled | Enabled |
 | Cooking Stations | Disabled, Enabled | Disabled |
 | Dropped Backpacks | Disabled, Enabled | Disabled |

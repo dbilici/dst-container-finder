@@ -1,7 +1,7 @@
 name = 'Container Finder'
 description = 'Highlights nearby storage containers that contain the selected item. Server-side scan, client-side highlight. Includes configurable range and optional backpack/cooking/drying target support.'
 author = 'k0za1ak'
-version = '1.6.6'
+version = '1.6.7'
 forumthread = ''
 api_version = 10
 -- api_version_dst = 10 -- not needed when api_version = 10
@@ -30,10 +30,10 @@ configuration_options =
         hover = 'How far Container Finder scans around the player.',
         options =
         {
-            { description = 'Short', data = 10, hover = 'Scan 10 tiles around the player.' },
-            { description = 'Normal', data = 20, hover = 'Scan 20 tiles around the player.' },
-            { description = 'Wide', data = 30, hover = 'Scan 30 tiles around the player.' },
-            { description = 'Very Wide', data = 40, hover = 'Scan 40 tiles around the player.' },
+            { description = 'Short', data = 10, hover = 'Scan within 10 world units of the player.' },
+            { description = 'Normal', data = 20, hover = 'Scan within 20 world units of the player.' },
+            { description = 'Wide', data = 30, hover = 'Scan within 30 world units of the player.' },
+            { description = 'Very Wide', data = 40, hover = 'Scan within 40 world units of the player.' },
         },
         default = 20,
     },
